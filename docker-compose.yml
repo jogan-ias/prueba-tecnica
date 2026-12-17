@@ -35,11 +35,7 @@ services:
     build: ./backend
     environment:
       PORT: 3000
-      DB_HOST: db
-      DB_PORT: 1433
-      DB_USER: sa
-      DB_PASSWORD: ${MSSQL_SA_PASSWORD:-App_Passw0rd!}
-      DB_NAME: ${DB_NAME:-app}
+      DATABASE_URL: sqlserver://db:1433;database=${DB_NAME:-app};user=sa;password={${MSSQL_SA_PASSWORD:-App_Passw0rd!}};encrypt=true;trustServerCertificate=true
     ports:
       - '3000:3000'
     depends_on:
