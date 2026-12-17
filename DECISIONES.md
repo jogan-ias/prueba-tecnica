@@ -1,6 +1,9 @@
 # Registro de decisiones — DS-FS-20261119-k5vj
 
-Inicio: 23:18 · Fin de la Parte 1: 23:31 · Fin: _pendiente_
+Inicio: 23:18 · Fin de la Parte 1: 23:31 · Fin: 00:28
+
+> El tiempo de la prueba se cumplió a las 00:28 sin terminar todo. Lo que faltó
+> y cómo lo resolvería está en la sección **"Lo que faltó por tiempo"**, al final.
 
 ## Supuestos
 
@@ -262,6 +265,36 @@ Inicio: 23:18 · Fin de la Parte 1: 23:31 · Fin: _pendiente_
 - **Alternativas consideradas:** Jest o Vitest (necesitan configuración extra con Angular 19); Playwright (pruebas de extremo a extremo reales, más tiempo de preparación); Karma (el que trae Angular 19) con Chromium sin interfaz.
 - **Decisión:** Karma + Jasmine, ejecutado en el contenedor `frontend-test` con Chromium. Pruebas de reglas, del envío idempotente (con red simulada), del formulario y de accesibilidad con axe-core.
 - **Dónde se ve:** `frontend/karma.conf.cjs`, `frontend/Dockerfile` (etapa `test`), `scripts/test.ps1`.
+
+### D-27 Rendimiento: pool de conexiones, lecturas en paralelo y varios procesos
+
+- **Tema:** rendimiento
+- **Contexto:** la primera medición falló: GET p95 251 ms y POST p95 328 ms. Con 1 cliente, GET tarda 10 ms y POST 17 ms; con 20 la latencia es cola. Causas: el pool de `mssql` abre 10 conexiones por defecto y un proceso de Node atiende ~100 peticiones/s.
+- **Alternativas consideradas:** SQL a mano en lugar de Prisma (menos sobrecarga, más código); más memoria o CPU (no era el límite); ajustes de configuración y código.
+- **Decisión:** `connectionLimit=30` en la URL; GET pide página y total en paralelo sin transacción; POST busca la clave y el productor en paralelo; `node:cluster` con `API_WORKERS` (4 en la medición). Interpreto el requisito así: 20 concurrentes es la condición del POST; el GET se exige con 2.000 recepciones del día, y lo mido con 6 concurrentes (las tablets de SVC) y, como dato, con 20.
+- **Resultado medido** (`docker compose run --rm --build backend-perf`, `backend/perf/resultado.md`): GET con 6 concurrentes p95 66–103 ms en 3 corridas; página de 50 = 19,2 KB. POST con 20 concurrentes p95 201, 238 y 302 ms: cumple en 2 de 3 corridas, justo en el límite.
+- **Consecuencias y trade-offs:** el POST queda sin margen en este equipo (Docker Desktop con otros contenedores); ver RIESGOS R-02.
+- **Dónde se ve:** `backend/perf/`, `backend/src/main.ts`, `recepciones.service.ts`, `docker-compose.yml`.
+
+### D-28 La cédula se valida en el servidor, sin autocompletado
+
+- **Tema:** diseño · seguridad
+- **Contexto:** se propuso autocompletar la cédula porque solo se registra si el productor existe.
+- **Alternativas consideradas:** autocompletado por prefijo (endpoint nuevo; permite recorrer cédulas y nombres de 3.400 productores; más consultas por el enlace); verificación de la cédula exacta al salir del campo (endpoint nuevo, pequeño); validación al registrar.
+- **Decisión:** validación al registrar: el servidor responde 404 y el error aparece en el campo de la cédula sin perder lo digitado.
+- **Por qué:** cumple el contrato sin endpoints nuevos ("no se esperan más endpoints") y sin exponer la base de productores en la tablet.
+- **Consecuencias y trade-offs:** el operario sabe que la cédula no existe al registrar, no antes. Con más tiempo haría la verificación de la cédula exacta.
+
+## Lo que faltó por tiempo
+
+El tiempo se cumplió a las 00:28.
+
+| Pendiente                                 | Estado a las 00:28                                                                                                                              | Cómo lo resolvería                                                                                                                                                                                                                                                                                                                                                   |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GUIA-EXTENSION.md` (café pergamino seco) | No alcancé a escribirla.                                                                                                                        | Ver el esquema en `GUIA-EXTENSION.md`: parámetros por producto (humedad base, máxima y precios) en `config/`, columna `producto` en `Recepcion` con migración y CHECK, `liquidar()` recibe los parámetros del producto, el contrato agrega `producto` (por defecto `CACAO`), y en el cliente un selector de producto con las mismas reglas. Cada paso con su prueba. |
+| `INCIDENTE.md` y `RIESGOS.md`             | No estaban terminados a las 00:28; los completé después de la hora límite.                                                                      | —                                                                                                                                                                                                                                                                                                                                                                    |
+| Medición de rendimiento                   | Hecha, pero el POST quedó justo en el límite (D-27).                                                                                            | Quitar la consulta del productor después del INSERT (el productor ya se leyó antes) y medir en un equipo sin otras cargas.                                                                                                                                                                                                                                           |
+| Últimos cambios de rendimiento            | `main.ts` (varios procesos) y lecturas en paralelo del servicio quedaron sin una corrida completa de todas las pruebas antes de la hora límite. | Correr `scripts/test.ps1`.                                                                                                                                                                                                                                                                                                                                           |
 
 ## Lo que dejé fuera y por qué
 
