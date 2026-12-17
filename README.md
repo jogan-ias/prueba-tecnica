@@ -7,7 +7,7 @@ de San Vicente de Chucurí (SVC): API, persistencia y pantalla de la tablet.
 | --------------- | ------------------------------------------------------------------ |
 | API             | NestJS 12 sobre `@nestjs/platform-node` (node:http)                |
 | Persistencia    | SQL Server 2022 + Prisma ORM 7 (adaptador `@prisma/adapter-mssql`) |
-| Cliente         | Angular 19                                                         |
+| Cliente         | Angular 19 + PrimeNG 19 (tema Aura) + Tailwind CSS 4               |
 | Ejecución local | Docker Compose                                                     |
 
 ## Requisitos
