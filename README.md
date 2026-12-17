@@ -95,7 +95,7 @@ más recientes primero. `fecha` por defecto es hoy; `tamano` máximo 50.
 backend/
   prisma/schema.prisma            modelos Productor y Recepcion
   prisma/migrations/              migración inicial (+ CHECK y trigger de inmutabilidad)
-  prisma/seed.ts                  productores de la sección 4.1
+  prisma/seeds/                   datos iniciales en SQL, por módulos (ver abajo)
   src/config/precios.ts           precios de referencia (configuración)
   src/recepciones/liquidacion.ts  reglas de liquidación (funciones puras)
   src/recepciones/validacion.ts   validación del contrato
@@ -104,5 +104,27 @@ backend/
   test/                           pruebas e2e
 frontend/                         pantalla de la tablet (Angular)
 ```
+
+## Datos iniciales (seed)
+
+```text
+backend/prisma/seeds/
+  seed.mjs                 ejecutor (Node, sin compilar)
+  seed.manifest.json       módulos y archivos, en orden de ejecución
+  productores/init.sql     productores de la sección 4.1
+```
+
+```powershell
+node prisma/seeds/seed.mjs               # todos los módulos del manifiesto
+node prisma/seeds/seed.mjs productores   # solo los módulos indicados
+pnpm prisma:seed                         # lo mismo que el primero, vía Prisma
+```
+
+Usa `DATABASE_URL`. Cada módulo corre en una transacción y los archivos se
+dividen en lotes con `GO`. Los `.sql` deben ser idempotentes (`MERGE` o
+`IF NOT EXISTS`), porque el seed corre en cada arranque del contenedor.
+
+Para agregar un módulo: crea `prisma/seeds/<modulo>/<archivo>.sql` y agrégalo a
+`seed.manifest.json` después de los módulos de los que depende.
 
 Documentos: `DECISIONES.md`, `INCIDENTE.md`, `RIESGOS.md`, `GUIA-EXTENSION.md`.

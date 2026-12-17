@@ -190,6 +190,16 @@ Inicio: 23:18 · Fin de la Parte 1: 23:31 · Fin: _pendiente_
 - **Decisión:** prefijo global `api/v1` según el contrato; eliminé el `AppController` "Hello World" del scaffold.
 - **Por qué:** "no más endpoints de los indicados".
 
+### D-19 Seed en SQL por módulos, ejecutado con Node
+
+- **Tema:** datos · operación
+- **Contexto:** los datos iniciales (productores) deben cargarse en cada ambiente y crecer por módulos (p. ej. café pergamino) sin tocar código.
+- **Alternativas consideradas:** seed en TypeScript con Prisma Client (`upsert`; tipado, pero necesita `tsx` y oculta el SQL que se ejecuta); datos dentro de la migración (mezcla esquema con datos sintéticos de prueba); archivos `.sql` por módulo con un manifiesto JSON.
+- **Decisión:** `prisma/seeds/seed.mjs` (Node puro, driver `mssql`) lee `seed.manifest.json` y ejecuta los `.sql` de cada módulo en orden, en una transacción por módulo, separando lotes por `GO`. Acepta nombres de módulo para correr solo algunos. Los `.sql` son idempotentes (`MERGE ... WHEN NOT MATCHED`).
+- **Por qué:** el SQL queda visible y revisable por un DBA; agregar datos es agregar un archivo y una línea en el manifiesto; corre sin compilar.
+- **Consecuencias y trade-offs:** el SQL no se verifica contra el esquema de Prisma hasta ejecutarse (las e2e lo ejecutan sobre una base vacía en cada corrida). El `MERGE` no actualiza productores existentes, para no pisar cambios de tesorería.
+- **Dónde se ve:** `backend/prisma/seeds/`, `prisma.config.ts` (`seed`).
+
 ## Lo que dejé fuera y por qué
 
 - Límite de tasa, registro estructurado y métricas: necesarios en producción, fuera del alcance de 120 minutos.
