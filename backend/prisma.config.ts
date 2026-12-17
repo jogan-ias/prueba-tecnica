@@ -1,11 +1,10 @@
-import path from 'node:path';
 import { defineConfig, env } from 'prisma/config';
 
 export default defineConfig({
-  schema: path.join(process.cwd(), 'prisma'),
+  schema: 'prisma/schema.prisma',
   migrations: {
     path: 'prisma/migrations',
-    seed: 'node prisma/seeds/seed.mjs',
+    seed: 'tsx prisma/seed.ts',
   },
   datasource: {
     // sqlserver://HOST:PORT;database=DB;user=USER;password={PASSWORD};encrypt=true;trustServerCertificate=true

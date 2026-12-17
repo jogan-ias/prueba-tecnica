@@ -9,4 +9,38 @@ datasource db {
   provider = "sqlserver"
 }
 
-// Define aquí tus modelos.
+/// Productor de cacao. Contiene datos personales (Ley 1581 de 2012).
+/// La cuenta bancaria es solo para tesorería: ningún endpoint del centro la selecciona.
+model Productor {
+  id             Int         @id @default(autoincrement())
+  codigo         String      @unique @db.VarChar(10)
+  nombre         String      @db.NVarChar(120)
+  cedula         String      @unique @db.VarChar(10)
+  cuentaBancaria String      @db.VarChar(40)
+  municipio      String      @db.NVarChar(80)
+  recepciones    Recepcion[]
+}
+
+/// Entrega pesada y liquidada en un centro de acopio. Inmutable: un trigger
+/// de la base de datos rechaza UPDATE y DELETE (ver migración inicial).
+model Recepcion {
+  id                    String    @id @default(uuid()) @db.UniqueIdentifier
+  /// Clave generada por la tablet para cada entrega; evita registrarla dos veces.
+  claveIdempotencia     String    @unique @db.VarChar(36)
+  centro                String    @db.VarChar(10)
+  operario              String    @db.VarChar(20)
+  productorId           Int
+  productor             Productor @relation(fields: [productorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  pesoBrutoKg           Decimal   @db.Decimal(6, 2)
+  humedadPct            Decimal   @db.Decimal(4, 1)
+  pesoLiquidableKg      Decimal   @db.Decimal(6, 2)
+  precioReferenciaCopKg Int
+  valorAPagarCop        Int
+  /// ACEPTADA | RECHAZADA (SQL Server no tiene enums; un CHECK lo restringe).
+  estado                String    @db.VarChar(10)
+  fechaHoraPesaje       DateTime  @db.DateTime2
+  fechaHoraRegistro     DateTime  @db.DateTime2
+
+  @@index([centro, fechaHoraRegistro(sort: Desc)])
+  @@index([productorId])
+}
