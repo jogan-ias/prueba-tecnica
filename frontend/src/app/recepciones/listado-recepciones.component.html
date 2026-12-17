@@ -1,0 +1,93 @@
+<section aria-labelledby="titulo-listado" class="flex flex-col gap-4">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h2 id="titulo-listado" class="text-xl font-semibold text-surface-900">Recepciones de hoy</h2>
+      <p class="text-sm text-surface-600">
+        {{ total() }} {{ total() === 1 ? 'recepción' : 'recepciones' }} en el centro
+        @if (actualizado(); as hora) {
+          · actualizado a las {{ hora | date: 'HH:mm' }}
+        }
+      </p>
+    </div>
+    <p-button
+      label="Actualizar"
+      icon="pi pi-refresh"
+      severity="secondary"
+      [outlined]="true"
+      [loading]="cargando()"
+      (onClick)="actualizar()"
+      styleClass="min-h-12"
+    />
+  </div>
+
+  <p class="sr-only" aria-live="polite">{{ anuncio() }}</p>
+
+  @if (error()) {
+    <div role="alert">
+      <p-message severity="warn" styleClass="w-full">
+        No se pudo actualizar el listado. Se muestran los últimos datos recibidos; intente de nuevo con «Actualizar».
+      </p-message>
+    </div>
+  }
+
+  <p-table
+    [value]="items()"
+    [lazy]="true"
+    [lazyLoadOnInit]="false"
+    (onLazyLoad)="alCambiarPagina($event)"
+    [paginator]="true"
+    [rows]="filas"
+    [first]="primera()"
+    [totalRecords]="total()"
+    [loading]="cargando()"
+    [showCurrentPageReport]="true"
+    currentPageReportTemplate="{first}–{last} de {totalRecords}"
+    dataKey="id"
+    [rowHover]="true"
+    [stripedRows]="true"
+    tableStyleClass="min-w-full"
+    ariaLabel="Recepciones de hoy"
+  >
+    <ng-template #header>
+      <tr>
+        <th scope="col">Hora</th>
+        <th scope="col">Productor</th>
+        <th scope="col" class="text-right!">Peso bruto</th>
+        <th scope="col" class="text-right!">Humedad</th>
+        <th scope="col" class="text-right!">Peso liquidable</th>
+        <th scope="col">Estado</th>
+        <th scope="col" class="text-right!">Valor a pagar</th>
+      </tr>
+    </ng-template>
+
+    <ng-template #body let-r>
+      <tr>
+        <td class="whitespace-nowrap tabular-nums">{{ r.fecha_hora_registro | date: 'HH:mm' : '-0500' }}</td>
+        <td>
+          <span class="block font-medium text-surface-900">{{ r.productor.nombre }}</span>
+          <span class="block text-sm text-surface-600">{{ r.productor.codigo }} · C.C. {{ r.productor.cedula_enmascarada }}</span>
+        </td>
+        <td class="text-right whitespace-nowrap tabular-nums">{{ r.peso_bruto_kg | number: '1.2-2' }} kg</td>
+        <td class="text-right whitespace-nowrap tabular-nums">{{ r.humedad_pct | number: '1.1-1' }} %</td>
+        <td class="text-right whitespace-nowrap tabular-nums">{{ r.peso_liquidable_kg | number: '1.2-2' }} kg</td>
+        <td>
+          <p-tag
+            [value]="r.estado === 'ACEPTADA' ? 'Aceptada' : 'Rechazada'"
+            [severity]="r.estado === 'ACEPTADA' ? 'success' : 'danger'"
+          />
+        </td>
+        <td class="text-right font-semibold whitespace-nowrap tabular-nums">
+          {{ r.valor_a_pagar_cop | currency: 'COP' : 'symbol-narrow' : '1.0-0' }}
+        </td>
+      </tr>
+    </ng-template>
+
+    <ng-template #emptymessage>
+      <tr>
+        <td colspan="7" class="py-10 text-center text-surface-600">
+          Todavía no hay recepciones registradas hoy en este centro.
+        </td>
+      </tr>
+    </ng-template>
+  </p-table>
+</section>

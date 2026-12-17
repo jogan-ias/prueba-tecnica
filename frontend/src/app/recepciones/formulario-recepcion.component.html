@@ -1,0 +1,188 @@
+<form
+  [formGroup]="form"
+  (ngSubmit)="registrar()"
+  novalidate
+  autocomplete="off"
+  aria-labelledby="titulo-formulario"
+  class="flex h-full flex-col gap-5"
+>
+  <div class="flex items-center justify-between gap-4">
+    <h2 id="titulo-formulario" class="text-xl font-semibold text-surface-900">Nueva entrega</h2>
+    <span class="text-sm text-surface-600">Todos los campos son obligatorios</span>
+  </div>
+
+  @if (resumen().length > 0 || errorGeneral()) {
+    <div #resumenErrores tabindex="-1" role="alert" class="rounded-lg outline-none" data-testid="resumen-errores">
+      <p-message severity="error" styleClass="w-full">
+        <div class="flex flex-col gap-1 text-red-900">
+          @if (errorGeneral(); as general) {
+            <p class="font-semibold">{{ general }}</p>
+          }
+          @if (resumen().length > 0) {
+            <p class="font-semibold">
+              Corrija {{ resumen().length === 1 ? 'el siguiente campo' : 'los siguientes ' + resumen().length + ' campos' }}:
+            </p>
+            <ul class="list-disc pl-5">
+              @for (error of resumen(); track error.campo) {
+                <li>
+                  <a [href]="'#' + error.campo" (click)="enfocar($event, error.campo)" class="underline underline-offset-2">
+                    {{ etiquetas[error.campo] }}: {{ error.mensaje }}
+                  </a>
+                </li>
+              }
+            </ul>
+          }
+        </div>
+      </p-message>
+    </div>
+  }
+
+  @if (envio.sinConfirmar()) {
+    <div role="alert" data-testid="sin-confirmar">
+      <p-message severity="warn" styleClass="w-full">
+        <div class="flex flex-col gap-3 text-amber-950">
+          <div>
+            <p class="font-semibold">No hubo respuesta del servidor.</p>
+            <p>
+              La conexión falló y no sabemos si la entrega quedó registrada. Reintentar es seguro:
+              la misma entrega nunca se registra dos veces.
+            </p>
+          </div>
+          <p-button
+            label="Reintentar envío"
+            icon="pi pi-refresh"
+            severity="warn"
+            [loading]="envio.enviando()"
+            (onClick)="reintentar()"
+            styleClass="self-start min-h-12"
+          />
+        </div>
+      </p-message>
+    </div>
+  }
+
+  <div class="grid grid-cols-2 gap-x-5 gap-y-4">
+    <!-- Cédula: pInputText + pKeyFilter (solo dígitos) -->
+    <div class="flex flex-col gap-1.5">
+      <label id="etiqueta-cedula" for="cedula" class="font-medium text-surface-800">{{ etiquetas.cedula }}</label>
+      <input
+        pInputText
+        pKeyFilter="int"
+        pSize="large"
+        id="cedula"
+        formControlName="cedula"
+        type="text"
+        inputmode="numeric"
+        maxlength="10"
+        autocomplete="off"
+        spellcheck="false"
+        [appAriaCampo]="describedBy('cedula')"
+        [appAriaInvalido]="!!mensaje('cedula')"
+        class="w-full"
+      />
+      <small id="ayuda-cedula" class="text-surface-600">6 a 10 dígitos, sin puntos.</small>
+      @if (mensaje('cedula'); as m) {
+        <p-message id="error-cedula" severity="error" size="small" variant="simple" icon="pi pi-exclamation-circle">{{ m }}</p-message>
+      }
+    </div>
+
+    <!-- Peso bruto: p-inputnumber -->
+    <div class="flex flex-col gap-1.5">
+      <label id="etiqueta-peso" for="peso" class="font-medium text-surface-800">{{ etiquetas.peso }}</label>
+      <p-inputnumber
+        inputId="peso"
+        formControlName="peso"
+        mode="decimal"
+        locale="es-CO"
+        [minFractionDigits]="0"
+        [maxFractionDigits]="2"
+        [useGrouping]="false"
+        suffix=" kg"
+        size="large"
+        [fluid]="true"
+        ariaLabelledBy="etiqueta-peso"
+        [appAriaCampo]="describedBy('peso')"
+        [appAriaInvalido]="!!mensaje('peso')"
+      />
+      <small id="ayuda-peso" class="text-surface-600">En kilogramos, hasta 2 decimales. Máximo 2000.</small>
+      @if (mensaje('peso'); as m) {
+        <p-message id="error-peso" severity="error" size="small" variant="simple" icon="pi pi-exclamation-circle">{{ m }}</p-message>
+      }
+    </div>
+
+    <!-- Humedad: p-inputnumber -->
+    <div class="flex flex-col gap-1.5">
+      <label id="etiqueta-humedad" for="humedad" class="font-medium text-surface-800">{{ etiquetas.humedad }}</label>
+      <p-inputnumber
+        inputId="humedad"
+        formControlName="humedad"
+        mode="decimal"
+        locale="es-CO"
+        [minFractionDigits]="0"
+        [maxFractionDigits]="1"
+        [useGrouping]="false"
+        suffix=" %"
+        size="large"
+        [fluid]="true"
+        ariaLabelledBy="etiqueta-humedad"
+        [appAriaCampo]="describedBy('humedad')"
+        [appAriaInvalido]="!!mensaje('humedad')"
+      />
+      <small id="ayuda-humedad" class="text-surface-600">Hasta 1 decimal. Más de 12 % se rechaza.</small>
+      @if (mensaje('humedad'); as m) {
+        <p-message id="error-humedad" severity="error" size="small" variant="simple" icon="pi pi-exclamation-circle">{{ m }}</p-message>
+      }
+    </div>
+
+    <!-- Fecha y hora de pesaje: p-datepicker -->
+    <div class="flex flex-col gap-1.5">
+      <label id="etiqueta-fechaPesaje" for="fechaPesaje" class="font-medium text-surface-800">{{ etiquetas.fechaPesaje }}</label>
+      <p-datepicker
+        inputId="fechaPesaje"
+        formControlName="fechaPesaje"
+        [showTime]="true"
+        hourFormat="24"
+        [showOtherMonths]="false"
+        appDatepickerAccesible
+        dateFormat="dd/mm/yy"
+        [minDate]="minPesaje()"
+        [maxDate]="maxPesaje()"
+        [showIcon]="true"
+        iconDisplay="input"
+        [showButtonBar]="true"
+        [readonlyInput]="true"
+        appendTo="body"
+        size="large"
+        [fluid]="true"
+        ariaLabelledBy="etiqueta-fechaPesaje"
+        [appAriaCampo]="describedBy('fechaPesaje')"
+        [appAriaInvalido]="!!mensaje('fechaPesaje')"
+      />
+      <small id="ayuda-fechaPesaje" class="text-surface-600">Por defecto, la hora actual. Hasta 24 h atrás.</small>
+      @if (mensaje('fechaPesaje'); as m) {
+        <p-message id="error-fechaPesaje" severity="error" size="small" variant="simple" icon="pi pi-exclamation-circle">{{ m }}</p-message>
+      }
+    </div>
+  </div>
+
+  <div class="mt-auto flex items-center justify-end gap-3 border-t border-surface-200 pt-4">
+    <p-button
+      label="Limpiar"
+      icon="pi pi-eraser"
+      severity="secondary"
+      [text]="true"
+      [disabled]="envio.enviando() || envio.sinConfirmar()"
+      (onClick)="limpiar()"
+      styleClass="min-h-12"
+    />
+    <p-button
+      type="submit"
+      label="Registrar entrega"
+      icon="pi pi-check"
+      size="large"
+      [loading]="envio.enviando() && !envio.sinConfirmar()"
+      [disabled]="envio.sinConfirmar()"
+      styleClass="min-h-12 px-6"
+    />
+  </div>
+</form>
