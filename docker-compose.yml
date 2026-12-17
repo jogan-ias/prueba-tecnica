@@ -62,11 +62,30 @@ services:
       - /app/node_modules
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      target: dev
+    environment:
+      # El servidor de desarrollo reenvía /api al backend (mismo origen, sin CORS).
+      API_PROXY_TARGET: http://backend:3000
     ports:
       - '4200:4200'
     depends_on:
       - backend
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.angular
+
+  # Pruebas del cliente (unitarias, componentes y accesibilidad con axe-core):
+  #   docker compose run --rm frontend-test
+  frontend-test:
+    build:
+      context: ./frontend
+      target: test
+    profiles: ['test']
+    environment:
+      NO_COLOR: '1'
     volumes:
       - ./frontend:/app
       - /app/node_modules

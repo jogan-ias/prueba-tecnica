@@ -1,1 +1,45 @@
-/* You can add global styles to this file, and also import other style files */
+/* Orden de capas: las utilidades de Tailwind pueden ajustar los componentes de PrimeNG. */
+@layer theme, base, primeng, components, utilities;
+
+@import "tailwindcss";
+@plugin 'tailwindcss-primeui';
+@import "primeicons/primeicons.css";
+
+@theme {
+  --font-sans:
+    "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial,
+    sans-serif;
+}
+
+@layer base {
+  html {
+    font-size: 16px;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-surface-100 text-surface-900 font-sans antialiased;
+  }
+
+  /* Foco siempre visible y con contraste (WCAG 2.4.7 y 2.4.11). */
+  :focus-visible {
+    outline: 3px solid var(--p-primary-700);
+    outline-offset: 2px;
+  }
+}
+
+/*
+ * Días deshabilitados del calendario (futuros o de hace más de 24 h): tachados
+ * y con contraste suficiente (surface-500 sobre blanco = 4,8:1), en vez del
+ * gris tenue con opacidad del tema. Fuera de capas para ganarle al tema.
+ */
+.p-datepicker-day.p-disabled {
+  color: var(--p-surface-500);
+  opacity: 1;
+  text-decoration: line-through;
+}
+
+/* Texto solo para lectores de pantalla. */
+.sr-only-focusable:not(:focus):not(:focus-within) {
+  @apply sr-only;
+}
