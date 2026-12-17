@@ -200,6 +200,69 @@ Inicio: 23:18 · Fin de la Parte 1: 23:31 · Fin: _pendiente_
 - **Consecuencias y trade-offs:** el SQL no se verifica contra el esquema de Prisma hasta ejecutarse (las e2e lo ejecutan sobre una base vacía en cada corrida). El `MERGE` no actualiza productores existentes, para no pisar cambios de tesorería.
 - **Dónde se ve:** `backend/prisma/seeds/`, `prisma.config.ts` (`seed`).
 
+### D-20 Cliente: Angular 19 + PrimeNG 19 + Tailwind CSS 4
+
+- **Tema:** stack · diseño
+- **Contexto:** pantalla de tablet 1280×800 táctil, WCAG 2.2 AA, aspecto profesional, en el tiempo de la prueba.
+- **Alternativas consideradas:** Angular Material (accesible, estética Material poco ajustable a la marca); componentes propios con Tailwind (control total, mucho tiempo en tabla paginada y calendario accesibles); PrimeNG con Tailwind.
+- **Decisión:** PrimeNG 19 (tema Aura con paleta "cacao" propia) para los componentes y Tailwind 4 (con `tailwindcss-primeui`) para la maquetación. PrimeNG va en su propia capa CSS (`@layer primeng`) para que las utilidades de Tailwind lo ajusten sin `!important` en general.
+- **Por qué:** es el stack que domino; PrimeNG trae tabla con paginación diferida, números con formato local y calendario, con teclado y ARIA de base. La paleta primaria tiene contraste ≥ 4,5:1 con texto blanco.
+- **Consecuencias y trade-offs:** PrimeNG 19 tiene fallas de ARIA en el calendario que corregí con una directiva (D-23). La pantalla va en un chunk diferido (`@defer`): la carga inicial transfiere ~126 KB por el enlace de 2 Mbps.
+- **Dónde se ve:** `frontend/src/app/tema.ts`, `frontend/src/styles.css`, `app.component.ts`.
+
+### D-21 Formulario reactivo tipado con componentes PrimeNG
+
+- **Tema:** diseño · patrón
+- **Contexto:** validación coherente en cliente y servidor; los errores indican qué campo corregir.
+- **Alternativas consideradas:** formularios por plantilla (`ngModel`; menos código, validación dispersa y difícil de probar); `FormGroup` tipado.
+- **Decisión:** `FormGroup` tipado (`cedula: string`, `peso`/`humedad: number | null`, `fechaPesaje: Date | null`). Campos: `pInputText` + `pKeyFilter="int"` (cédula, solo dígitos), `p-inputnumber` con separador decimal de Colombia y sufijo (peso, 2 decimales; humedad, 1 decimal), `p-datepicker` con hora en 24 h limitado a las últimas 24 h. Las reglas están en `validacion-recepcion.ts` con los mismos límites y mensajes que el servidor; los errores del servidor (400/404) se pintan en el mismo campo.
+- **Por qué:** el tipo del control es el del contrato (número, fecha), sin conversiones de texto; cada regla se prueba como función pura. Al enviar con errores aparece un resumen enfocable con enlaces a cada campo (WCAG 3.3.1) y cada campo queda marcado.
+- **Consecuencias y trade-offs:** las reglas están duplicadas en dos lenguajes del mismo stack; la guía de extensión indica cambiar ambas. Hora en 24 h para no confundir mañana y tarde (turnos de 5:00 a 21:00).
+- **Dónde se ve:** `formulario-recepcion.component.*`, `validacion-recepcion.ts`.
+
+### D-22 Envío idempotente con reintentos en el cliente
+
+- **Tema:** arquitectura · rendimiento
+- **Contexto:** el enlace se cae por segundos varias veces al día; la v1 esperaba 8 s, se rendía y el operario volvía a guardar (ver `INCIDENTE.md`).
+- **Alternativas consideradas:** cola persistente en el navegador (sobrevive a recargas, pero guarda datos personales en la tablet: prohibido); reintento en memoria con la misma clave.
+- **Decisión:** la clave UUID se genera una vez por entrega (`crypto.randomUUID()`). Cada intento espera hasta 15 s; ante falta de respuesta o 5xx se reintenta 2 veces con espera de 1 s y 2 s, siempre con la misma clave. Si se agotan, el formulario queda bloqueado con lo digitado y un botón "Reintentar envío" que reenvía la misma entrega con la misma clave. Un 4xx no se reintenta: el servidor no la registró.
+- **Por qué:** reintentar es seguro porque el servidor deduplica por la clave (D-04); el operario no vuelve a digitar ni puede crear una segunda entrega por error.
+- **Consecuencias y trade-offs:** si se recarga la página con un envío sin confirmar, se pierde la clave; el operario debe revisar el listado antes de volver a registrar. Lo acepto antes que guardar datos personales en la tablet.
+- **Dónde se ve:** `envio-recepcion.service.ts` y su `.spec.ts`.
+
+### D-23 Accesibilidad WCAG 2.2 AA
+
+- **Tema:** diseño · pruebas
+- **Contexto:** requisito explícito y revisión automática obligatoria.
+- **Decisión:** etiquetas visibles asociadas; ayuda y error enlazados con `aria-describedby` y `aria-invalid` (directiva `appAriaCampo`, porque `p-inputnumber` y `p-datepicker` no los exponen en el `<input>` interno); resumen de errores con `role="alert"`; anuncios `aria-live` de la liquidación y del listado; enlace "saltar al formulario"; objetivos táctiles ≥ 44 px; foco visible de 3 px. Directiva `appDatepickerAccesible` que corrige dos fallas de PrimeNG 19 detectadas por axe: botones de hora sin nombre (WCAG 4.1.2) y nombres de mes/año que no contienen el texto visible (WCAG 2.5.3). Días deshabilitados tachados con contraste 4,8:1.
+- **Alternativas consideradas:** confiar en la accesibilidad por defecto de PrimeNG (axe encontró 3 violaciones en el calendario); cambiar de librería de calendario (más tiempo).
+- **Dónde se ve:** `aria-campo.directive.ts`, `datepicker-accesible.directive.ts`, `accesibilidad.spec.ts` (axe-core, reglas WCAG 2.0/2.1/2.2 A y AA, en cada estado de la pantalla).
+
+### D-24 Datos personales en la tablet
+
+- **Tema:** seguridad
+- **Contexto:** "ningún dato personal puede quedar guardado en la tablet, tampoco en el navegador ni en su caché".
+- **Decisión:** el token de sesión y la entrega pendiente viven solo en memoria (signals); nada en `localStorage`, `sessionStorage`, cookies ni IndexedDB. El servidor responde `Cache-Control: no-store` (D-10). Formulario y campos con `autocomplete="off"`. La tablet solo recibe la cédula enmascarada. Cerrar sesión o recargar borra todo.
+- **Por qué:** las tablets se comparten entre turnos.
+- **Consecuencias y trade-offs:** recargar la página obliga a iniciar sesión de nuevo. Verificado en Chrome: `localStorage`, `sessionStorage` y cookies vacíos tras registrar entregas.
+- **Dónde se ve:** `core/sesion.service.ts`, `envio-recepcion.service.ts`.
+
+### D-25 Listado: página de 10 y actualización cada 60 s
+
+- **Tema:** rendimiento
+- **Contexto:** la v1 descargaba el día completo (hasta 2,15 MB) cada 20 s en cada tablet, saturando el enlace de 2 Mbps.
+- **Alternativas consideradas:** mantener los 20 s (6 tablets × 3 consultas/min); actualizar solo al registrar (no ve lo que registran las otras tablets); página pequeña cada 60 s.
+- **Decisión:** `p-table` con paginación diferida contra el servidor, 10 filas (~4 KB), recarga de la página visible cada 60 s solo con la pestaña visible, y al registrar una entrega vuelve a la primera página. Botón "Actualizar" manual.
+- **Por qué:** 6 tablets × 1 consulta/min × 4 KB ≈ 0,003 Mbps, frente a los ~1,7 Mbps de la v1 en hora pico.
+- **Dónde se ve:** `listado-recepciones.component.ts`.
+
+### D-26 Pruebas del cliente con Karma y axe-core en Docker
+
+- **Tema:** pruebas
+- **Alternativas consideradas:** Jest o Vitest (necesitan configuración extra con Angular 19); Playwright (pruebas de extremo a extremo reales, más tiempo de preparación); Karma (el que trae Angular 19) con Chromium sin interfaz.
+- **Decisión:** Karma + Jasmine, ejecutado en el contenedor `frontend-test` con Chromium. Pruebas de reglas, del envío idempotente (con red simulada), del formulario y de accesibilidad con axe-core.
+- **Dónde se ve:** `frontend/karma.conf.cjs`, `frontend/Dockerfile` (etapa `test`), `scripts/test.ps1`.
+
 ## Lo que dejé fuera y por qué
 
 - Límite de tasa, registro estructurado y métricas: necesarios en producción, fuera del alcance de 120 minutos.

@@ -27,18 +27,31 @@ Levanta, en orden:
 2. `db-init`: crea las bases `app` (aplicación) y `app_test` (pruebas) y termina.
 3. `backend`: genera Prisma Client, aplica las migraciones, carga los productores
    iniciales y arranca la API en http://localhost:3000/api/v1.
-4. `frontend`: Angular en http://localhost:4200.
+4. `frontend`: Angular en http://localhost:4200. El servidor de desarrollo
+   reenvía `/api` al backend (mismo origen, sin CORS). Inicie sesión con
+   uno de los operarios simulados.
 
 Variables opcionales en un archivo `.env` en la raíz: `MSSQL_SA_PASSWORD`,
 `DB_NAME`, `DB_HOST_PORT`.
 
 ## Probar
 
-Todas las pruebas del servidor (unitarias y e2e contra SQL Server) con un solo comando:
+Todas las pruebas (servidor y cliente) con un solo comando:
 
 ```powershell
-docker compose run --rm --build backend-test
+powershell -ExecutionPolicy Bypass -File scripts/test.ps1     # Windows
+sh scripts/test.sh                                            # Linux / macOS
 ```
+
+Ejecuta, en Docker:
+
+| Servicio        | Qué prueba                                                                                                                                |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `backend-test`  | Unitarias de reglas de negocio (Vitest) + e2e de la API contra SQL Server (`app_test`).                                                   |
+| `frontend-test` | Validación del cliente, envío idempotente, formulario y revisión automática de accesibilidad WCAG 2.2 AA con axe-core (Karma + Chromium). |
+
+Cada uno también corre por separado: `docker compose run --rm --build backend-test`
+o `docker compose run --rm --build frontend-test`.
 
 Las e2e reinician la base `app_test` al empezar; se niegan a correr contra
 cualquier otra base.
@@ -102,7 +115,17 @@ backend/
   src/recepciones/*.service.ts    registro idempotente y listado paginado
   src/sesion/                     sesión simulada (guard Bearer)
   test/                           pruebas e2e
-frontend/                         pantalla de la tablet (Angular)
+frontend/
+  src/app/core/                   sesión simulada (solo en memoria) e interceptor del token
+  src/app/recepciones/
+    formulario-recepcion.*        formulario (FormGroup tipado + componentes PrimeNG)
+    validacion-recepcion.ts       reglas del cliente (las mismas del servidor)
+    envio-recepcion.service.ts    envío idempotente con reintentos
+    liquidacion.component.ts      liquidación de la última entrega
+    listado-recepciones.*         recepciones del día, paginadas (p-table lazy)
+  src/app/accesibilidad.spec.ts   revisión axe-core WCAG 2.2 AA
+  src/app/tema.ts                 tema PrimeNG Aura "cacao" y textos en español
+scripts/test.ps1, scripts/test.sh comando único de pruebas
 ```
 
 ## Datos iniciales (seed)
