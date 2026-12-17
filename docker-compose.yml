@@ -16,7 +16,7 @@ services:
       retries: 15
       start_period: 20s
 
-  # Crea la base de datos de la aplicación si no existe y termina.
+  # Crea la base de la aplicación y la de pruebas si no existen, y termina.
   db-init:
     image: mcr.microsoft.com/mssql/server:2022-latest
     environment:
@@ -25,7 +25,7 @@ services:
     entrypoint:
       - /bin/sh
       - -c
-      - /opt/mssql-tools18/bin/sqlcmd -S db -U sa -P "$${MSSQL_SA_PASSWORD}" -C -Q "IF DB_ID('$${DB_NAME}') IS NULL CREATE DATABASE [$${DB_NAME}]"
+      - /opt/mssql-tools18/bin/sqlcmd -S db -U sa -P "$${MSSQL_SA_PASSWORD}" -C -Q "IF DB_ID('$${DB_NAME}') IS NULL CREATE DATABASE [$${DB_NAME}]; IF DB_ID('app_test') IS NULL CREATE DATABASE [app_test]"
     depends_on:
       db:
         condition: service_healthy
@@ -38,6 +38,22 @@ services:
       DATABASE_URL: sqlserver://db:1433;database=${DB_NAME:-app};user=sa;password={${MSSQL_SA_PASSWORD:-App_Passw0rd!}};encrypt=true;trustServerCertificate=true
     ports:
       - '3000:3000'
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+
+  # Pruebas del servidor (unitarias + e2e contra app_test):
+  #   docker compose run --rm backend-test
+  backend-test:
+    build: ./backend
+    profiles: ['test']
+    environment:
+      DATABASE_URL: sqlserver://db:1433;database=app_test;user=sa;password={${MSSQL_SA_PASSWORD:-App_Passw0rd!}};encrypt=true;trustServerCertificate=true
+      NO_COLOR: '1'
+    command: ['sh', '-c', 'pnpm prisma:generate && pnpm test:all']
     depends_on:
       db-init:
         condition: service_completed_successfully
