@@ -1,0 +1,108 @@
+# Recepción de cacao — corte vertical SVC (DS-FS-20261119-k5vj)
+
+Registro y liquidación de entregas de cacao en grano seco en el centro de acopio
+de San Vicente de Chucurí (SVC): API, persistencia y pantalla de la tablet.
+
+| Capa            | Tecnología                                                         |
+| --------------- | ------------------------------------------------------------------ |
+| API             | NestJS 12 sobre `@nestjs/platform-node` (node:http)                |
+| Persistencia    | SQL Server 2022 + Prisma ORM 7 (adaptador `@prisma/adapter-mssql`) |
+| Cliente         | Angular 19                                                         |
+| Ejecución local | Docker Compose                                                     |
+
+## Requisitos
+
+- Docker Desktop (con Docker Compose v2).
+- Opcional, para trabajar fuera de Docker: Node.js 22 y pnpm (`corepack enable`).
+
+## Instalar y ejecutar
+
+```powershell
+docker compose up --build
+```
+
+Levanta, en orden:
+
+1. `db`: SQL Server en `localhost:1434` (usuario `sa`, contraseña `App_Passw0rd!`).
+2. `db-init`: crea las bases `app` (aplicación) y `app_test` (pruebas) y termina.
+3. `backend`: genera Prisma Client, aplica las migraciones, carga los productores
+   iniciales y arranca la API en http://localhost:3000/api/v1.
+4. `frontend`: Angular en http://localhost:4200.
+
+Variables opcionales en un archivo `.env` en la raíz: `MSSQL_SA_PASSWORD`,
+`DB_NAME`, `DB_HOST_PORT`.
+
+## Probar
+
+Todas las pruebas del servidor (unitarias y e2e contra SQL Server) con un solo comando:
+
+```powershell
+docker compose run --rm --build backend-test
+```
+
+Las e2e reinician la base `app_test` al empezar; se niegan a correr contra
+cualquier otra base.
+
+Fuera de Docker (con `db` levantado), desde `backend/`:
+
+```powershell
+pnpm test                       # unitarias, sin base de datos
+$env:DATABASE_URL='sqlserver://localhost:1434;database=app_test;user=sa;password={App_Passw0rd!};encrypt=true;trustServerCertificate=true'
+pnpm test:e2e                   # e2e contra app_test
+```
+
+## API
+
+Todas las peticiones llevan `Authorization: Bearer <token>`. La sesión es
+simulada (ver `DECISIONES.md`); tokens disponibles:
+
+| Token          | Operario  | Centro |
+| -------------- | --------- | ------ |
+| `tok-svc-op01` | OP-SVC-01 | SVC    |
+| `tok-svc-op02` | OP-SVC-02 | SVC    |
+| `tok-ecc-op01` | OP-ECC-01 | ECC    |
+
+### `POST /api/v1/recepciones`
+
+Encabezado obligatorio `Idempotency-Key: <UUID>`: lo genera la tablet una vez
+por entrega y lo repite en cada reintento. Un reintento con la misma clave
+devuelve la recepción ya registrada, sin crear otra.
+
+```powershell
+curl.exe -X POST http://localhost:3000/api/v1/recepciones `
+  -H "Authorization: Bearer tok-svc-op01" `
+  -H "Idempotency-Key: 6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b" `
+  -H "Content-Type: application/json" `
+  -d '{\"cedula_productor\":\"91234518\",\"peso_bruto_kg\":120.00,\"humedad_pct\":9.5,\"fecha_hora_pesaje\":\"2026-11-19T09:40:00-05:00\"}'
+```
+
+| Código | Cuándo                                                                         |
+| ------ | ------------------------------------------------------------------------------ |
+| 201    | Registrada (o reintento de una ya registrada). Cuerpo: `Recepcion`.            |
+| 400    | `{ "errores": [ { "campo", "mensaje" } ] }`, un elemento por campo a corregir. |
+| 401    | Sin token o token inválido.                                                    |
+| 404    | El productor no existe (`campo: cedula_productor`).                            |
+| 409    | La `Idempotency-Key` ya se usó para otra entrega.                              |
+
+### `GET /api/v1/recepciones?fecha=AAAA-MM-DD&pagina=1&tamano=50`
+
+Recepciones registradas ese día (hora de Colombia) en el centro del operario,
+más recientes primero. `fecha` por defecto es hoy; `tamano` máximo 50.
+
+## Estructura
+
+```text
+backend/
+  prisma/schema.prisma            modelos Productor y Recepcion
+  prisma/migrations/              migración inicial (+ CHECK y trigger de inmutabilidad)
+  prisma/seed.ts                  productores de la sección 4.1
+  src/config/precios.ts           precios de referencia (configuración)
+  src/recepciones/liquidacion.ts  reglas de liquidación (funciones puras)
+  src/recepciones/validacion.ts   validación del contrato
+  src/recepciones/*.service.ts    registro idempotente y listado paginado
+  src/sesion/                     sesión simulada (guard Bearer)
+  test/                           pruebas e2e
+frontend/                         pantalla de la tablet (Angular)
+```
+
+Documentos: `DECISIONES.md`, `INCIDENTE.md`, `RIESGOS.md`, `GUIA-EXTENSION.md`.
