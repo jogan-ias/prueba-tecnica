@@ -4,7 +4,7 @@ export default defineConfig({
   schema: 'prisma/schema.prisma',
   migrations: {
     path: 'prisma/migrations',
-    seed: 'tsx prisma/seed.ts',
+    seed: 'node prisma/seeds/seed.mjs',
   },
   datasource: {
     // sqlserver://HOST:PORT;database=DB;user=USER;password={PASSWORD};encrypt=true;trustServerCertificate=true

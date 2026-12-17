@@ -1,0 +1,6 @@
+[
+  {
+    "module": "productores",
+    "files": ["init.sql"]
+  }
+]
