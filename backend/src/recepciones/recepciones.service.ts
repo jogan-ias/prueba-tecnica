@@ -5,7 +5,12 @@ import { Reloj } from '../comun/reloj.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Operario } from '../sesion/sesiones-simuladas.js';
 import { liquidar } from './liquidacion.js';
-import { aRecepcionDto, FilaRecepcion, RecepcionDto, SELECCION_RECEPCION } from './recepcion.mapper.js';
+import {
+  aRecepcionDto,
+  FilaRecepcion,
+  RecepcionDto,
+  SELECCION_RECEPCION,
+} from './recepcion.mapper.js';
 import { ConsultaListado, EntradaRecepcion } from './validacion.js';
 
 export interface Pagina<T> {
@@ -29,22 +34,37 @@ export class RecepcionesService {
    * reintenta el mismo envío, devuelve la recepción ya registrada en lugar de
    * crear otra (causa raíz del incidente del 14 de noviembre).
    */
-  async registrar(operario: Operario, clave: string, entrada: EntradaRecepcion): Promise<RecepcionDto> {
-    const previa = await this.buscarPorClave(clave);
+  async registrar(
+    operario: Operario,
+    clave: string,
+    entrada: EntradaRecepcion,
+  ): Promise<RecepcionDto> {
+    // Dos lecturas independientes en paralelo: un viaje a la base en lugar de dos.
+    const [previa, productor] = await Promise.all([
+      this.buscarPorClave(clave),
+      this.prisma.productor.findUnique({
+        where: { cedula: entrada.cedula },
+        select: { id: true },
+      }),
+    ]);
     if (previa) return this.repeticion(previa, operario, entrada);
-
-    const productor = await this.prisma.productor.findUnique({
-      where: { cedula: entrada.cedula },
-      select: { id: true },
-    });
     if (!productor) {
       throw new ErroresException(
-        [{ campo: 'cedula_productor', mensaje: 'No existe un productor con esa cédula.' }],
+        [
+          {
+            campo: 'cedula_productor',
+            mensaje: 'No existe un productor con esa cédula.',
+          },
+        ],
         HttpStatus.NOT_FOUND,
       );
     }
 
-    const liquidacion = liquidar(entrada.pesoBrutoCentikg, entrada.humedadDecimas, entrada.precioCopKg);
+    const liquidacion = liquidar(
+      entrada.pesoBrutoCentikg,
+      entrada.humedadDecimas,
+      entrada.precioCopKg,
+    );
     try {
       const fila = await this.prisma.recepcion.create({
         data: {
@@ -66,7 +86,10 @@ export class RecepcionesService {
       return aRecepcionDto(fila);
     } catch (error) {
       // Dos envíos con la misma clave llegaron a la vez: gana el primero.
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
         const ganadora = await this.buscarPorClave(clave);
         if (ganadora) return this.repeticion(ganadora, operario, entrada);
       }
@@ -75,12 +98,17 @@ export class RecepcionesService {
   }
 
   /** Recepciones del día del centro del operario, más recientes primero. */
-  async listar(operario: Operario, consulta: ConsultaListado): Promise<Pagina<RecepcionDto>> {
+  async listar(
+    operario: Operario,
+    consulta: ConsultaListado,
+  ): Promise<Pagina<RecepcionDto>> {
     const where: Prisma.RecepcionWhereInput = {
       centro: operario.centro,
       fechaHoraRegistro: { gte: consulta.desde, lt: consulta.hasta },
     };
-    const [filas, total] = await this.prisma.$transaction([
+    // Página y total en paralelo, sin transacción: con recepciones llegando, el
+    // total puede ir una fila adelante de la página; no afecta a la pantalla.
+    const [filas, total] = await Promise.all([
       this.prisma.recepcion.findMany({
         where,
         select: SELECCION_RECEPCION,
@@ -106,16 +134,27 @@ export class RecepcionesService {
   }
 
   /** Una clave repetida solo es válida para la misma entrega del mismo centro. */
-  private repeticion(previa: FilaRecepcion, operario: Operario, entrada: EntradaRecepcion): RecepcionDto {
+  private repeticion(
+    previa: FilaRecepcion,
+    operario: Operario,
+    entrada: EntradaRecepcion,
+  ): RecepcionDto {
     const mismaEntrega =
       previa.centro === operario.centro &&
       previa.productor.cedula === entrada.cedula &&
-      Math.round(previa.pesoBrutoKg.toNumber() * 100) === entrada.pesoBrutoCentikg &&
-      Math.round(previa.humedadPct.toNumber() * 10) === entrada.humedadDecimas &&
+      Math.round(previa.pesoBrutoKg.toNumber() * 100) ===
+        entrada.pesoBrutoCentikg &&
+      Math.round(previa.humedadPct.toNumber() * 10) ===
+        entrada.humedadDecimas &&
       previa.fechaHoraPesaje.getTime() === entrada.fechaHoraPesaje.getTime();
     if (!mismaEntrega) {
       throw new ErroresException(
-        [{ campo: 'Idempotency-Key', mensaje: 'La clave ya se usó para otra entrega.' }],
+        [
+          {
+            campo: 'Idempotency-Key',
+            mensaje: 'La clave ya se usó para otra entrega.',
+          },
+        ],
         HttpStatus.CONFLICT,
       );
     }

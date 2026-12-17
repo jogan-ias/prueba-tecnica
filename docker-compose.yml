@@ -25,7 +25,7 @@ services:
     entrypoint:
       - /bin/sh
       - -c
-      - /opt/mssql-tools18/bin/sqlcmd -S db -U sa -P "$${MSSQL_SA_PASSWORD}" -C -Q "IF DB_ID('$${DB_NAME}') IS NULL CREATE DATABASE [$${DB_NAME}]; IF DB_ID('app_test') IS NULL CREATE DATABASE [app_test]"
+      - /opt/mssql-tools18/bin/sqlcmd -S db -U sa -P "$${MSSQL_SA_PASSWORD}" -C -Q "IF DB_ID('$${DB_NAME}') IS NULL CREATE DATABASE [$${DB_NAME}]; IF DB_ID('app_test') IS NULL CREATE DATABASE [app_test]; IF DB_ID('app_perf') IS NULL CREATE DATABASE [app_perf]"
     depends_on:
       db:
         condition: service_healthy
@@ -35,7 +35,7 @@ services:
     build: ./backend
     environment:
       PORT: 3000
-      DATABASE_URL: sqlserver://db:1433;database=${DB_NAME:-app};user=sa;password={${MSSQL_SA_PASSWORD:-App_Passw0rd!}};encrypt=true;trustServerCertificate=true
+      DATABASE_URL: sqlserver://db:1433;database=${DB_NAME:-app};user=sa;password={${MSSQL_SA_PASSWORD:-App_Passw0rd!}};encrypt=true;trustServerCertificate=true;connectionLimit=30
     ports:
       - '3000:3000'
     depends_on:
@@ -51,9 +51,27 @@ services:
     build: ./backend
     profiles: ['test']
     environment:
-      DATABASE_URL: sqlserver://db:1433;database=app_test;user=sa;password={${MSSQL_SA_PASSWORD:-App_Passw0rd!}};encrypt=true;trustServerCertificate=true
+      DATABASE_URL: sqlserver://db:1433;database=app_test;user=sa;password={${MSSQL_SA_PASSWORD:-App_Passw0rd!}};encrypt=true;trustServerCertificate=true;connectionLimit=30
       NO_COLOR: '1'
     command: ['sh', '-c', 'pnpm prisma:generate && pnpm test:all']
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+
+  # Medición de rendimiento (2.000 recepciones del día, 20 concurrentes):
+  #   docker compose run --rm --build backend-perf
+  backend-perf:
+    build: ./backend
+    profiles: ['perf']
+    environment:
+      # Procesos de Node de la API (node:cluster); ver DECISIONES D-27.
+      API_WORKERS: '4'
+      DATABASE_URL: sqlserver://db:1433;database=app_perf;user=sa;password={${MSSQL_SA_PASSWORD:-App_Passw0rd!}};encrypt=true;trustServerCertificate=true;connectionLimit=30
+      NO_COLOR: '1'
+    command: ['sh', 'perf/ejecutar.sh']
     depends_on:
       db-init:
         condition: service_completed_successfully
